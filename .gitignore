@@ -1,0 +1,23 @@
+# Environment variables (never commit your API key)
+.env
+.env.local
+.env.*.local
+
+# Output files (optional - keep these local, don't push to GitHub)
+output/
+
+# System files
+.DS_Store
+Thumbs.db
+
+# VS Code
+.vscode/
+*.code-workspace
+
+# Node modules (if you use npm)
+node_modules/
+
+# IDE
+.idea/
+*.swp
+*.swo

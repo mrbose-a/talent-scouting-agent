@@ -1,0 +1,87 @@
+{
+  "candidates": [
+    {
+      "id": "cv_001",
+      "name": "Alice Chen",
+      "current_title": "Senior Python Engineer",
+      "experience_years": 7,
+      "skills": [
+        "Python", "System Design", "API Development",
+        "Docker", "Kubernetes", "AWS", "PostgreSQL"
+      ],
+      "background": "Founded 2 startups, previously at Google",
+      "philosophy_signals": [
+        "co-founded two startups",
+        "shipped MVPs under tight deadlines",
+        "wears many hats across backend and infra",
+        "rapid iteration mindset"
+      ],
+      "cv_text": "Alice Chen, Senior Python Engineer with 7 years experience building scalable systems at Google and leading technical teams at startups."
+    },
+    {
+      "id": "cv_002",
+      "name": "Bob Kumar",
+      "current_title": "Python Developer",
+      "experience_years": 6,
+      "skills": [
+        "Python", "API Development", "SQL", "Docker", "Git"
+      ],
+      "background": "Worked at 2 startups, solid fundamentals",
+      "philosophy_signals": [
+        "comfortable moving fast",
+        "startup environment experience"
+      ],
+      "cv_text": "Bob Kumar, Python Developer with 6 years experience. Worked at two fast-growing startups on backend systems."
+    },
+    {
+      "id": "cv_003",
+      "name": "Charlie Patel",
+      "current_title": "Python Programmer",
+      "experience_years": 4,
+      "skills": [
+        "Python", "SQL", "VB.NET"
+      ],
+      "background": "Corporate banking background, legacy system maintenance",
+      "philosophy_signals": [
+        "follows established processes",
+        "prefers stable well-defined projects",
+        "corporate environment"
+      ],
+      "cv_text": "Charlie Patel, Python Programmer with 4 years in corporate banking. Expertise in legacy system maintenance."
+    },
+    {
+      "id": "cv_004",
+      "name": "Emma Zhou",
+      "current_title": "Founding Engineer",
+      "experience_years": 6,
+      "skills": [
+        "Python", "FastAPI", "System Design", "API Development",
+        "PostgreSQL", "Redis", "Docker"
+      ],
+      "background": "Founding engineer at two early-stage startups, shipped v1 solo",
+      "philosophy_signals": [
+        "founding engineer who shipped product solo",
+        "rapid iteration and weekly deployments",
+        "wears many hats — backend, infra, and oncall",
+        "self-starter comfortable with zero process"
+      ],
+      "cv_text": "Emma Zhou, founding engineer with 6 years. Built and scaled two startup backends from scratch."
+    },
+    {
+      "id": "cv_005",
+      "name": "David Kim",
+      "current_title": "Principal Backend Engineer",
+      "experience_years": 10,
+      "skills": [
+        "Java", "Go", "System Design", "Docker", "Kubernetes", "SQL"
+      ],
+      "background": "10 years at FAANG companies, large-scale distributed systems",
+      "philosophy_signals": [
+        "enterprise-scale engineering culture",
+        "rigorous code review and process",
+        "large cross-functional teams"
+      ],
+      "cv_text": "David Kim, Principal Backend Engineer with 10 years at FAANG. Expert in distributed systems at scale."
+    }
+  ]
+}
