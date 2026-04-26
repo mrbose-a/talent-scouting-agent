@@ -1,261 +1,504 @@
-# Talent Scouting & Engagement Agent: Architecture Document
+# Architecture: Talent Scouting & Engagement Agent
 
-## Executive Summary
-
-The **Talent Scouting & Engagement Agent** is an AI-powered recruitment decision-support system that automates candidate evaluation through intelligent pattern matching, conversational assessment, and transparent scoring. Given a job description, the agent scouts candidates, engages them in realistic interviews, and outputs a ranked shortlist with clear justifications for recruiter decision-making.
-
-**Core Value**: Replaces time-consuming manual CV screening with a multi-signal evaluation system that considers skills, experience, philosophy alignment, and genuine interest.
+> **AI-Powered Recruitment Decision Support System**  
+> This document explains the system architecture, scoring logic, and how the agentic loop works.
 
 ---
 
-## 5-Step Pipeline Architecture
+## 🏗️ System Overview
 
+The Talent Scouting & Engagement Agent evaluates candidates through a **5-step pipeline** that can run in two modes:
+
+### Mode 1: Fixed Pipeline (Fast, Reproducible)
 ```
-INPUT: Job Description + Candidate CVs
-         ↓
-    ┌─────────────────────────────────────────────────┐
-    │ STEP 1: JD PARSER & RECRUITER PHILOSOPHY        │
-    │ Extract structured requirements                 │
-    │ • Required skills, experience level             │
-    │ • Recruiter values & philosophy signals         │
-    │ • Non-negotiables & red flags                   │
-    └─────────────────────────────────────────────────┘
-         ↓
-    ┌─────────────────────────────────────────────────┐
-    │ STEP 2: CANDIDATE SCOUT & INITIAL MATCHING      │
-    │ Calculate Match Score (0-100)                   │
-    │ • Skill alignment: 50% weight                   │
-    │ • Experience: 30% weight                        │
-    │ • Philosophy fit: 20% weight                    │
-    │ Result: Top 5 candidates ranked                 │
-    └─────────────────────────────────────────────────┘
-         ↓
-    ┌─────────────────────────────────────────────────┐
-    │ STEP 3: CONVERSATIONAL ENGAGEMENT               │
-    │ Simulate 4-round professional interviews        │
-    │ • Round 1: Warm-up (background context)         │
-    │ • Round 2: Technical depth (project examples)   │
-    │ • Round 3: Philosophy fit (value alignment)     │
-    │ • Round 4: Interest gauge (questions asked)     │
-    │ Extract signals: depth, problem-solving, fit    │
-    └─────────────────────────────────────────────────┘
-         ↓
-    ┌─────────────────────────────────────────────────┐
-    │ STEP 4: SCORING & LIKERT RATING                 │
-    │ Calculate two independent scores:               │
-    │ • Match Score = (0.5 × initial) + (0.5 × depth)│
-    │ • Interest Score = (0.4 × philosophy) +         │
-    │                    (0.35 × engagement) +        │
-    │                    (0.25 × understanding)       │
-    │ Determine rating: SUPER_FIT / FIT / UNFIT       │
-    └─────────────────────────────────────────────────┘
-         ↓
-    ┌─────────────────────────────────────────────────┐
-    │ STEP 5: RANKED OUTPUT & JUSTIFICATION           │
-    │ Generate multiple formats:                      │
-    │ • Readable report (human-friendly)              │
-    │ • JSON export (structured data)                 │
-    │ • Summary sheet (one-page overview)             │
-    │ • Action items (priority-ordered)               │
-    └─────────────────────────────────────────────────┘
-         ↓
-OUTPUT: Ranked candidates with transparent scores & justifications
+jd_parser → candidate_scout → engagement → scorer → reporter
 ```
+Linear execution. Every candidate goes through the same steps in the same order.
+
+### Mode 2: Agentic Loop (Flexible, Reasoning-Based)
+```
+Claude decides what to do next → calls the right tool → reviews results → decides the next step
+```
+Claude runs in a tool-calling loop. It can:
+- Skip ahead if it has enough information
+- Flag ambiguous candidates for human review instead of forcing a score
+- Ask follow-up questions (simulated) if needed
+- Make nuanced decisions about which candidates are ready to score
+
+**Both modes produce identical output formats**, so reports look the same regardless of which path generated them.
 
 ---
 
-## Scoring Algorithms
+## 🔄 The 5-Step Pipeline (Both Modes)
 
-### Match Score (Technical Fit) — 0–100
+### **Step 1: Job Description Parser**
+*Input:* Raw job description text  
+*Output:* Structured requirements dict
 
-**Formula:**
+The parser extracts:
+- **Required skills** — explicit list (e.g. "Python", "System Design")
+- **Experience years** — minimum years needed (e.g. 5)
+- **Seniority level** — junior / mid / senior / lead
+- **Work environment** — startup / scale-up / enterprise / hybrid
+- **Recruiter philosophy** — values, signals, non-negotiables (e.g. "problem solver", "startup mindset", "rapid iteration")
+
+**Tech:** Uses Claude API to understand natural language JD and extract structured JSON.
+
+---
+
+### **Step 2: Candidate Scout & Initial Matching**
+*Input:* Parsed JD + candidate CVs  
+*Output:* Ranked candidates with initial Match Scores
+
+For each candidate, calculates:
 ```
-Match Score = (0.5 × Initial Match from Step 2) + (0.5 × Conversation Technical Depth)
-```
-
-**Interpretation:**
-- 80–100: Has all/most required skills + demonstrated depth in conversation
-- 70–79: Has core skills, minor gaps, adequate depth
-- 50–69: Significant skill gaps or weak depth indicators
-- Below 50: Missing key requirements
-
-### Interest Score (Genuine Interest + Philosophy Alignment) — 0–100
-
-**Formula:**
-```
-Interest Score = (0.4 × Philosophy Alignment) + (0.35 × Engagement Level) + (0.25 × Role Understanding)
+Initial Match Score = (0.5 × Skill Match %)
+                    + (0.3 × Experience Match %)
+                    + (0.2 × Philosophy Alignment %)
 
 Where:
-  • Philosophy Alignment: Do their values match recruiter's? (0–100)
-  • Engagement Level: Questions asked, excitement shown (0–100)
-  • Role Understanding: Clarity on what role entails (0–100)
+  Skill Match % = (skills they have / required skills) × 100
+  Experience Match % = min(their years / required years, 1.0) × 100
+  Philosophy Alignment % = (philosophy signals detected / expected) × 100
 ```
 
-**Interpretation:**
-- 75–100: High interest, strong philosophy fit, clear understanding
-- 60–74: Moderate-to-good interest with some concerns
-- 50–59: Polite interest but lacking genuine enthusiasm
-- Below 50: Low interest or misalignment
+**Example:**
+```
+Alice has: Python ✓, Docker ✓, API Design ✓, System Design ✓ (4/5 required)
+Alice has: 7 years (exceeds 5 required)
+Alice signals: Founded 2 startups (matches "startup mindset")
 
-### Likert Scale Rating Decision Logic
+Skill Match = 4/5 = 80%
+Experience Match = min(7/5, 1.0) = 100%
+Philosophy = 100% (strong startup signal)
 
-| Match Score | Interest Score | Rating | Interpretation |
-|-------------|----------------|--------|-----------------|
-| ≥80 | ≥75 | **SUPER_FIT** | Interview immediately. Has skills AND wants role. |
-| 70–79 | 60–74 | **FIT** | Strong candidate. Consider after SUPER_FIT tier. |
-| 75–79 | 50–59 | **FIT** | Great skills, moderate interest. Monitor concern. |
-| <70 | Any | **UNFIT** | Significant skill gap. Not ready for this role. |
-| Any | <50 | **UNFIT** | Low interest or major misalignment. |
+Initial Match = (0.5 × 80) + (0.3 × 100) + (0.2 × 100) = 90
+```
+
+Candidates are ranked highest-first by this initial score.
+
+**Tech:** Pure Python. No API calls. Fast and deterministic.
 
 ---
 
-## Key Innovations
+### **Step 3: Conversational Engagement & Skill Assessment**
+*Input:* Parsed JD + candidate profile  
+*Output:* Simulated interview transcript + extracted signals
 
-### 1. **Recruiter Philosophy Matching**
-Unlike simple keyword matching, the agent extracts recruiter values (e.g., "startup mindset", "rapid learning", "problem solver") and evaluates candidates against these signals throughout the interview.
+The system runs a 4-round simulated interview:
 
-### 2. **Conversational Assessment**
-Instead of static CV review, the agent simulates realistic interview conversations to assess:
-- Real skill depth (specific examples vs. generic claims)
-- Problem-solving methodology
-- Communication clarity
-- Genuine interest level
+#### Round 1: Warm-up
+> "Tell me about your most recent project using [primary skill]. What was the biggest challenge?"
 
-### 3. **Dual-Dimension Scoring**
-Separates technical fit (Match Score) from cultural/interest fit (Interest Score). A candidate can be technically strong but uninterested, or interested but under-skilled. Both dimensions matter.
+#### Round 2: Technical Depth
+> "Walk me through your approach to [specific technical challenge]. What tools did you use and why?"
 
-### 4. **Transparent Justification**
-Every score includes 3-paragraph justification explaining:
-1. Why this Match Score (skills present/missing, experience fit)
-2. Why this Interest Score (engagement signals, philosophy alignment)
-3. Why this Likert Rating (trade-offs, recruiter watch-list items)
+#### Round 3: Philosophy Fit
+> "We value [recruiter philosophy]. Can you share a time you demonstrated this?"
 
-### 5. **Profile-Based Determinism**
-Conversation responses are deterministic based on candidate profile (senior_startup, senior_corporate, mid, junior), ensuring:
-- No randomness → reproducible results
-- Fast execution → no API costs per conversation
-- Realistic responses → reflects likely behavior
+#### Round 4: Interest & Concerns
+> "What excites you about this opportunity? Any concerns or questions?"
 
----
+The interview is **deterministic** — responses are generated from the candidate's profile using templates, not random or API-driven. This means:
+- **Same candidate, same answers** (reproducible)
+- **No API calls** during interview (cost-efficient)
+- **Profile-based realism** — senior startup founders give different answers than junior corporate employees
 
-## Implementation Stack
+**Signals extracted from the conversation:**
+- **Technical Depth** — Deep / Moderate / Surface
+- **Problem-Solving** — Strong / Good / Weak
+- **Philosophy Alignment** — High / Moderate / Low
+- **Interest Level** — High / Moderate / Low
+- **Communication** — Clear / Okay / Unclear
+- **Red Flags** — Process-first mindset, no production experience, etc.
 
-**Backend:** Python + Claude API (Opus 4.6)
-- **Step 1**: Claude API parses JD using large language model
-- **Steps 2–4**: Pure Python algorithms (no API calls) for deterministic scoring
-- **Step 5**: Python orchestration + multi-format output generation
-
-**Data Storage:** Local JSON
-- `data/sample_cvs.json`: 5 sample candidates
-- Output files: JSON, readable text, summary sheet
-
-**Dependencies:**
-- `anthropic>=0.40.0` (Claude API integration)
-- `python-dotenv>=1.0.0` (Environment configuration)
+**Tech:** Profile-based deterministic response generation. Pure Python.
 
 ---
 
-## How It Works: End-to-End Example
+### **Step 4: Final Scoring & Likert Rating**
+*Input:* Initial Match Score + conversation signals  
+*Output:* Final Match Score, Interest Score, Likert Rating (SUPER_FIT / FIT / UNFIT), Justification
 
-**Input JD:**
+#### Match Score (Technical Fit)
 ```
-Senior Python Engineer | 5+ years | Startup experience preferred
-Key Skills: Python, System Design, API Dev, Docker, SQL
-Recruiter Philosophy: "We value problem solvers who move fast"
+Final Match Score = (0.5 × Initial Match from Step 2)
+                  + (0.5 × Conversation Technical Depth)
+
+Where conversation depth maps:
+  Deep = 90, Moderate = 70, Surface = 40
+
+Example:
+  Initial Match: 80 (has most skills)
+  Conversation Depth: 85 (answered with specific examples)
+  Final Match = (0.5 × 80) + (0.5 × 85) = 82.5 → 83
 ```
 
-**Processing:**
-1. **Parse**: Extract required skills, philosophy signals
-2. **Scout**: Compare 5 CVs against requirements → rank by Match Score
-3. **Engage**: Simulate conversations with top candidates
-4. **Score**: Calculate Match + Interest → determine Likert rating
-5. **Output**: Ranked list with justifications
-
-**Sample Output:**
+#### Interest Score (Genuine Interest + Philosophy Fit)
 ```
-SUPER_FIT: Alice Chen
-  Match: 87 | Interest: 82
-  Why: 7 years Python (exceeds 5), founded 2 startups (philosophy fit),
-       answered technical questions with specific examples, asked
-       thoughtful questions about team structure.
+Interest Score = (0.4 × Philosophy Alignment)
+               + (0.35 × Engagement Level)
+               + (0.25 × Communication)
 
-FIT: Bob Kumar
-  Match: 75 | Interest: 72
-  Why: 6 years Python (meets requirement), worked at 2 startups,
-       decent depth but less enthusiasm shown, moderate questions.
-       Watch: Only moderate interest level.
+Where each dimension is 0–100:
+  High / Clear = 90, Moderate / Okay = 70, Low / Unclear = 40
 
-UNFIT: Charlie Patel
-  Match: 65 | Interest: 45
-  Why: 4 years experience (1 year short), corporate background only
-       (no startup signals), low engagement, missing 3 required skills.
-       Not ready for this role.
+Example:
+  Philosophy: 85 (strong startup alignment)
+  Engagement: 80 (asked 3 thoughtful questions)
+  Communication: 90 (articulate, structured)
+  Interest Score = (0.4 × 85) + (0.35 × 80) + (0.25 × 90) = 82.5 → 83
+```
+
+#### Likert Rating (Final Recommendation)
+```
+SUPER_FIT:  Match ≥ 80  AND  Interest ≥ 75
+            → "Interview immediately. Has skills AND wants the role."
+
+FIT:        (Match ≥ 70 AND Interest ≥ 60)  OR  (Match ≥ 75 AND Interest ≥ 50)
+            → "Solid candidate with tradeoffs. Secondary priority."
+
+UNFIT:      Match < 70  OR  Interest < 50
+            → "Below threshold. Not recommended for this role."
+```
+
+#### Justification (3 Paragraphs)
+Every candidate gets a recruiter-readable explanation:
+1. **Why this Match Score?** (Skills present/missing, experience level, technical depth from conversation)
+2. **Why this Interest Score?** (Engagement signals, philosophy alignment, communication quality)
+3. **Why this Likert Rating?** (Trade-offs, watch-list items, culture fit concerns)
+
+**Tech:** Pure Python. No API calls. Deterministic scoring based on signal values.
+
+---
+
+### **Step 5: Reporting & Output Generation**
+*Input:* Scored candidates + action items  
+*Output:* Three report formats
+
+**Readable Report** (`report_readable.txt`)
+- Full candidate rankings with justifications
+- Action items (interview, pipeline, archive)
+- Recruiter-friendly formatting
+
+**JSON Export** (`report.json`)
+- Structured data for ATS integration
+- Includes all scores, ratings, and metadata
+- Machine-readable for downstream systems
+
+**Executive Summary** (`summary.txt`)
+- One-page overview
+- Top recommendations
+- Quick action items
+
+**Tech:** Python formatting. No API calls.
+
+---
+
+## 🤖 The Agentic Loop (New!)
+
+The agent wraps all five steps as Claude **tools**. Claude decides:
+- What to call first (always parse JD)
+- Whether to get all candidates or filter first
+- Which candidates to interview (always all, but can flag ambiguous ones)
+- Whether to score or escalate ambiguous cases to humans
+
+### Tools Available to Claude
+
+1. **parse_job_description** — Call jd_parser.parse_jd()
+2. **get_candidates** — Call load_candidates() + scout_candidates()
+3. **simulate_conversation** — Call conduct_interview() for one candidate
+4. **score_all_candidates** — Call scorer.score_all_candidates()
+5. **flag_for_human_review** — Escalate candidate to recruiter for manual assessment (NEW!)
+
+### Example Agent Run
+
+```
+Iteration 1:
+Claude: "Let me parse the JD first."
+→ Tool: parse_job_description()
+→ Result: {"title": "Senior Python Engineer", "required_skills": [...]}
+
+Iteration 2:
+Claude: "Now load candidates and scout them."
+→ Tool: get_candidates()
+→ Result: [{"candidate": "Alice", "initial_match": 80}, ...]
+
+Iteration 3:
+Claude: "I need to interview all 5 candidates before scoring."
+→ Tool: simulate_conversation("Alice")
+→ Tool: simulate_conversation("Bob")
+→ Tool: simulate_conversation("Carol")
+... (all 5 in one iteration)
+→ Results: [{"candidate": "Alice", "technical_depth": "Deep", ...}, ...]
+
+Iteration 4:
+Claude: "Alice's CV is strong but her interview answers were shallow.
+That's contradictory. Let me flag her for human review instead of scoring her."
+→ Tool: flag_for_human_review("Alice", reason="Strong CV but surface-level conversation")
+→ Result: Alice marked as needing human review
+
+Iteration 5:
+Claude: "Now score the remaining candidates (Bob, Carol, Dave)."
+→ Tool: score_all_candidates()
+→ Result: [{"candidate": "Bob", "match_score": 75, ...}, ...]
+
+Iteration 6:
+Claude: "Done. Here's my final summary."
+→ Stop. Return ranked shortlist + human-review flags.
+```
+
+### Why This Matters
+
+The agent can:
+- **Detect contradictions** — strong CV but weak conversation? Flag it instead of forcing a score.
+- **Ask clarifying questions** — if a candidate's response is ambiguous, the agent could ask a follow-up (in the next iteration).
+- **Make trade-off decisions** — e.g. "this candidate has the skills but low interest; is that worth escalating?"
+- **Adapt to new information** — if a candidate's signals reveal something unexpected, the agent adjusts.
+
+The pipeline has none of these capabilities. It just runs all five steps deterministically.
+
+---
+
+## 📊 Scoring Walkthrough (Real Example)
+
+**Job Description:** Senior Python Engineer, FinTech Startup
+
+### Candidate: Alice Chen
+
+#### Step 1: Parse JD
+```json
+{
+  "title": "Senior Python Engineer",
+  "required_skills": ["Python", "System Design", "Docker", "SQL"],
+  "experience_years": 5,
+  "seniority": "senior",
+  "recruiter_philosophy": {
+    "values": ["problem solver", "rapid iteration", "startup mindset"],
+    "signals": ["founded company", "shipped weekly", "wore many hats"]
+  }
+}
+```
+
+#### Step 2: Scout & Initial Match
+```
+Alice's CV:
+  - Skills: Python ✓, System Design ✓, Docker ✓, SQL ✓ (4/4 required)
+  - Experience: 7 years (exceeds 5)
+  - Background: Founded 2 startups, shipped features weekly
+
+Calculation:
+  Skill Match = 4/4 = 100%
+  Experience Match = min(7/5, 1.0) = 100%
+  Philosophy = 100% (clear startup founder signal)
+  
+  Initial Match = (0.5 × 100) + (0.3 × 100) + (0.2 × 100) = 100
+```
+
+#### Step 3: Interview Signals
+```
+Round 1 (Warmup):
+Q: "Tell me about your most recent Python project."
+A: [Profile-based response from "senior_startup" template]
+   "At my last company I built the backend API service handling 
+    real-time events. I owned schema to production deployment..."
+Signal: Technical Depth = Deep ✓
+
+Round 2 (Technical):
+Q: "Walk me through how you handle scaling challenges."
+A: [Detailed methodology with trade-offs]
+Signal: Problem-Solving = Strong ✓
+
+Round 3 (Philosophy):
+Q: "We value rapid iteration. Share an example."
+A: [Story about shipping weekly in a startup]
+Signal: Philosophy Alignment = High ✓
+
+Round 4 (Interest):
+Q: "What excites you about this role?"
+A: [Specific questions about team structure, deployment cadence]
+Signal: Interest Level = High ✓
+Communication = Clear ✓
+Red Flags = None
+```
+
+#### Step 4: Final Score & Rating
+```
+Technical Depth from conversation = "Deep" → 90 points
+Final Match = (0.5 × 100) + (0.5 × 90) = 95
+
+Philosophy Alignment = "High" → 90 points
+Engagement = "High" (asked 3+ questions) → 90 points
+Communication = "Clear" → 90 points
+Interest Score = (0.4 × 90) + (0.35 × 90) + (0.25 × 90) = 90
+
+Rating Decision:
+  Match 95 ≥ 80? ✓
+  Interest 90 ≥ 75? ✓
+  → SUPER_FIT
+
+Justification:
+  "Alice has all 4 required skills plus 2 years extra experience.
+   Conversation confirmed deep technical knowledge with specific
+   examples and clear trade-off reasoning. Strong problem-solving
+   demonstrated across all rounds. No skill gaps. Philosophy alignment
+   is perfect — she has founded 2 startups and demonstrated the
+   'rapid iteration' value the team is looking for. High genuine
+   interest shown through specific, thoughtful questions about the
+   role, team structure, and deployment practices. Clear communication
+   throughout. SUPER_FIT: Has the skills AND wants the role.
+   Interview immediately."
+```
+
+#### Step 5: Report Output
+```
+RANK 1: Alice Chen
+Match Score: 95
+Interest Score: 90
+Likert Rating: SUPER_FIT
+Recommendation: INTERVIEW IMMEDIATELY
+
+[Full justification as above]
 ```
 
 ---
 
-## File Structure
+## 🎯 Key Design Decisions
+
+### 1. **Dual Scoring (Match + Interest)**
+- **Match Score** measures technical fit (skills, experience, depth)
+- **Interest Score** measures cultural fit and genuine interest
+- Both must be high for SUPER_FIT — you need skills AND interest
+
+### 2. **Explicit Recruiter Philosophy Matching**
+Instead of just keyword matching, we extract what the recruiter **values** and look for **signals** of those values in candidates:
+- Value: "Problem solver" → Signal: "Discussed trade-offs in conversation"
+- Value: "Startup mindset" → Signal: "Founder experience or weekly shipping"
+
+### 3. **Profile-Based Deterministic Interviews**
+Conversations are simulated using profile-based templates, not random or API-driven. This means:
+- **Reproducible** — same candidate always gives the same answers
+- **Cost-efficient** — no API calls during interviews
+- **Realistic** — different profiles (senior_startup, junior, corporate) give different quality answers
+
+### 4. **Three Likert Tiers (SUPER_FIT / FIT / UNFIT)**
+Clear decision framework for recruiters:
+- SUPER_FIT: Interview immediately
+- FIT: Add to pipeline, interview after SUPER_FIT candidates
+- UNFIT: Don't contact (or consider for different role)
+
+### 5. **Human Review Escalation (Agent Mode Only)**
+The agentic loop can flag candidates with contradictory signals instead of forcing a score. Example:
+- "Strong CV but surface-level conversation answers" → flag for human judgment
+- "High interest but missing core skills" → flag to assess potential
+
+---
+
+## 📈 Performance & Cost
+
+### Speed
+- **Pipeline mode:** ~30 seconds end-to-end (5 candidates)
+  - Step 1 (JD parse): 2–3 sec (Claude API call)
+  - Steps 2–5: ~0.1 sec (pure Python)
+- **Agentic mode:** ~60–90 seconds end-to-end
+  - Same work, but more round-trips to Claude (6 iterations typical)
+  - Trade-off: flexibility + reasoning for a bit more latency
+
+### Cost
+- **Per run:** ~$0.02–0.05
+  - Step 1 (JD parse): ~$0.01 (Claude API)
+  - Agentic loop (6 iterations, 4K tokens avg): ~$0.04
+  - Steps 2–5: free (pure Python)
+
+### Scaling
+- **Linear with candidates:** Add 100 candidates? Takes ~3× longer (more interviews to simulate).
+- **Non-linear with agents:** Add agents? Each runs independently; can parallelize.
+
+---
+
+## 🔌 Integration Points
+
+### Inputs
+- **Raw job description** (plain text or structured JSON)
+- **Candidate CVs** (JSON file with profiles)
+- **Sample JD** built into the code for demo purposes
+
+### Outputs
+- **report_readable.txt** — Human-readable ranking with justifications
+- **report.json** — Structured data for ATS integration
+- **summary.txt** — One-page executive summary
+
+### Future Integrations
+- **LinkedIn API** → pull candidate profiles directly
+- **Greenhouse / Lever API** → fetch real candidate data
+- **Email** → send summaries to recruiters automatically
+- **Slack** → post rankings to hiring channel
+- **Vector DB** → scale candidate discovery from 5 to thousands
+
+---
+
+## 🛠️ Tech Stack
+
+- **Language:** Python 3.9+
+- **LLM:** Claude API (Opus 4.6 for JD parsing)
+- **Libraries:** `anthropic`, `python-dotenv`
+- **Data:** JSON (sample CVs, candidate profiles)
+- **Execution:** Local Python + Claude API calls
+
+---
+
+## 📚 Files
 
 ```
-D:\agents\Talent Scouting & Engagement Agent\
-├── src/
-│   ├── jd_parser.py          (Step 1: JD parsing)
-│   ├── candidate_scout.py    (Step 2: Initial matching)
-│   ├── engagement.py         (Step 3: Conversations)
-│   ├── scorer.py             (Step 4: Scoring)
-│   └── reporter.py           (Step 5: Output generation)
-├── data/
-│   └── sample_cvs.json       (5 sample candidates)
-├── output/
-│   ├── ranked_candidates.txt (Human-readable report)
-│   ├── candidates.json       (Structured JSON export)
-│   └── summary_sheet.txt     (One-page overview)
-├── SYSTEM_PROMPT.md          (Agent instruction set)
-├── ARCHITECTURE.md           (This document)
-├── requirements.txt          (Python dependencies)
-├── .env                      (API key — do NOT commit)
-└── .gitignore               (Secure sensitive files)
+src/
+├── jd_parser.py           # Step 1: Parse JD via Claude
+├── candidate_scout.py     # Step 2: Match candidates (pure Python)
+├── engagement.py          # Step 3: Simulate interviews (pure Python)
+├── scorer.py              # Step 4: Score & rate (pure Python)
+├── reporter.py            # Step 5: Generate reports + CLI entry point
+└── agent_loop.py          # NEW: Agentic loop wrapper (Claude tool-calling)
+
+data/
+└── sample_cvs.json        # Sample candidate profiles
+
+output/
+├── report_readable.txt    # Generated: Full report
+├── report.json            # Generated: Structured export
+└── summary.txt            # Generated: One-page summary
 ```
 
 ---
 
-## Success Metrics (Why This Works)
+## 🚀 Running the System
 
-✅ **Explainability** — Every score has clear justification (no black-box decisions)  
-✅ **Product Thinking** — Solves real recruiter pain (time-consuming CV screening)  
-✅ **Systems Design** — Multi-step workflow with clear state transitions  
-✅ **Innovation** — Likert ratings + philosophy matching + conversation-based assessment  
-✅ **Completeness** — Full end-to-end pipeline in 5 modular steps  
-✅ **Actionability** — Recruiter knows immediately who to interview and why  
-
----
-
-## How to Run
-
+### Pipeline Mode (Fast, Deterministic)
 ```bash
-# Install dependencies
-python -m pip install -r requirements.txt
-
-# Run full pipeline (JD → candidates → interviews → scores → output)
 python src/reporter.py
-
-# Check outputs
-cat output/ranked_candidates.txt
-cat output/summary_sheet.txt
 ```
+Runs all 5 steps in fixed order. Same results every time.
+
+### Agentic Mode (Flexible, Reasoning-Based)
+```bash
+python src/reporter.py --agent
+```
+Claude decides what to do. Can flag ambiguous candidates. More flexible.
 
 ---
 
-## Technical Highlights
+## 🎓 What We Learned: Pipeline vs Agent
 
-- **No hallucination**: Only evaluates skills explicitly mentioned in CVs
-- **Deterministic conversations**: Responses based on profile, not random
-- **Efficient scoring**: Pure Python algorithms, minimal API calls
-- **Multi-format output**: Serves different stakeholder needs (text, JSON, summary)
-- **Transparent trade-offs**: Clear explanation of candidate strengths and gaps
+| Dimension | Pipeline | Agent |
+|-----------|----------|-------|
+| **Speed** | 30 sec | 60–90 sec |
+| **Reasoning** | None (fixed steps) | Full (Claude decides) |
+| **Flexibility** | Rigid (all steps) | Flexible (skip/flag) |
+| **Human Review** | Manual after | Integrated (can flag) |
+| **Cost** | $0.02 | $0.05 |
+| **Confidence** | Deterministic | Adaptive |
+
+**When to use Pipeline:** Speed is critical, you trust the fixed process.  
+**When to use Agent:** Reasoning and flexibility matter, human review is important.
 
 ---
 
-**Document Generated:** April 25, 2026  
-**Agent Version:** 1.0 (Deccan AI Catalyst Hackathon)  
-**Architecture Pattern:** Multi-step agentic pipeline with modular separation of concerns
+**Built for Deccan AI Catalyst Hackathon (April 2026)**

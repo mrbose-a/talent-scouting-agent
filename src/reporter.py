@@ -1,3 +1,6 @@
+# ── ADD THIS near the top with other imports ──
+import argparse
+
 """
 Step 5: Reporting & Output Generation
 
@@ -333,6 +336,144 @@ We move fast, ship weekly, and expect engineers who take full ownership. We valu
 problem solvers who wear many hats and learn on the fly. If you've founded
 something or thrived pre-PMF, you'll feel right at home.
 """
+def agent_main() -> None:
+    """Run the agentic loop instead of the fixed pipeline."""
+    from agent_loop import run_agent
+
+    print("🤖 Running in AGENT mode...\n")
+    print("=" * _WIDTH)
+
+    # run_agent() returns a dict — not a string
+    result = run_agent(_SAMPLE_JD)
+
+    scored  = result.get("ranked_candidates", [])
+    flagged = result.get("flagged_for_review", [])
+    summary = result.get("agent_summary", "")
+    role    = result.get("role", "Senior Engineer Role")
+
+    # Print agent's own summary text
+    if summary:
+        print("\nAGENT SUMMARY")
+        print("─" * _WIDTH)
+        print(summary)
+
+    # Print any human-review flags
+    if flagged:
+        print("\n" + "═" * _WIDTH)
+        print("FLAGGED FOR HUMAN REVIEW")
+        print("─" * _WIDTH)
+        for flag in flagged:
+            print(f"  ⚠️  {flag['candidate_name']}")
+            print(f"      {flag['reason']}")
+            print()
+
+    # Generate and save reports if we have scored candidates
+    if scored:
+        for entry in scored:
+            entry["_role"] = role
+            entry.setdefault("justification", entry.get("reasoning", "See agent output"))
+
+        action_items = generate_action_items(scored)
+        saved        = save_outputs(scored, str(_DEFAULT_OUTPUT))
+
+        print("\n" + "═" * _WIDTH)
+        print_report(scored, action_items, role)
+
+        print("\n" + "═" * _WIDTH)
+        print("FILES SAVED")
+        print("─" * _WIDTH)
+        for label, path in [
+            ("Readable report", saved["readable_path"]),
+            ("JSON export    ", saved["json_path"]),
+            ("Summary        ", saved["summary_path"]),
+        ]:
+            print(f"  {label} : {path}")
+        print()
+    else:
+        print("\nNo candidates were scored (all may have been flagged for review).")
+
+def main() -> None:
+    """Run the complete Steps 1–5 pipeline and save all report formats."""
+    from jd_parser import parse_jd
+    from candidate_scout import load_candidates, scout_candidates
+    from engagement import conduct_interview
+    from scorer import score_all_candidates
+
+    # ── Step 1 ──────────────────────────────────────────────────────────
+    print("Step 1 — Parsing job description via Claude...\n")
+    try:
+        parsed_jd = parse_jd(_SAMPLE_JD)
+    except Exception as exc:
+        print(f"Error parsing JD: {exc}", file=sys.stderr)
+        sys.exit(1)
+
+    role = parsed_jd.get("title", "Senior Engineer Role")
+    print(f"  Role: {role}\n")
+
+    # ── Step 2 ──────────────────────────────────────────────────────────
+    print("Step 2 — Scouting candidates...")
+    try:
+        candidates    = load_candidates(str(_DEFAULT_CVS))
+        scout_results = scout_candidates(parsed_jd, candidates)
+    except (FileNotFoundError, ValueError) as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        sys.exit(1)
+    print(f"  Scored {len(scout_results)} candidates.\n")
+
+    # ── Step 3 ──────────────────────────────────────────────────────────
+    print("Step 3 — Conducting interviews...")
+    by_name    = {c.get("name"): c for c in candidates}
+    interviews = [
+        conduct_interview(parsed_jd, by_name[e["candidate_name"]])
+        for e in scout_results
+        if e["candidate_name"] in by_name
+    ]
+    print(f"  Interviewed {len(interviews)} candidates.\n")
+
+    # ── Step 4 ──────────────────────────────────────────────────────────
+    print("Step 4 — Computing final scores & Likert ratings...")
+    all_results = {
+        "parsed_jd":     parsed_jd,
+        "scout_results": scout_results,
+        "interviews":    interviews,
+    }
+    scored = score_all_candidates(all_results)
+    for entry in scored:
+        entry["_role"] = role
+    print(f"  Scored {len(scored)} candidates.\n")
+
+    # ── Step 5 ──────────────────────────────────────────────────────────
+    print("Step 5 — Generating reports...\n")
+    action_items = generate_action_items(scored)
+    saved        = save_outputs(scored, str(_DEFAULT_OUTPUT))
+
+    print_report(scored, action_items, role)
+
+    print("\n" + "═" * _WIDTH)
+    print("FILES SAVED")
+    print("─" * _WIDTH)
+    for label, path in [
+        ("Readable report", saved["readable_path"]),
+        ("JSON export    ", saved["json_path"]),
+        ("Summary        ", saved["summary_path"]),
+    ]:
+        print(f"  {label} : {path}")
+    print()
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Talent Scouting Agent")
+    parser.add_argument(
+        "--agent",
+        action="store_true",
+        help="Run in agentic mode (tool-calling loop) instead of fixed pipeline"
+    )
+    args = parser.parse_args()
+
+    if args.agent:
+        agent_main()
+    else:
+        main()
 
 
 def main() -> None:
@@ -408,4 +549,16 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    import argparse
+    parser = argparse.ArgumentParser(description="Talent Scouting Agent")
+    parser.add_argument(
+        "--agent",
+        action="store_true",
+        help="Run in agentic mode (tool-calling loop) instead of fixed pipeline"
+    )
+    args = parser.parse_args()
+
+    if args.agent:
+        agent_main()
+    else:
+        main()

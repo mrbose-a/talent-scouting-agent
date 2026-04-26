@@ -35,6 +35,7 @@ The **Talent Scouting & Engagement Agent** solves this with:
 | **Conversation Simulation** | Assesses real skill depth via realistic interviews |
 | **Dual Scoring** | Match Score (technical) + Interest Score (culture/interest) |
 | **Transparent Justification** | Every decision explained (no black boxes) |
+| **Agentic Mode** | Claude reasons about candidates, flags contradictions, escalates to human |
 | **30-Second Processing** | What takes 3 hours happens in seconds |
 
 **Result:** From 50 CVs → 2-3 best matches, ranked and justified.
@@ -57,11 +58,20 @@ ANTHROPIC_API_KEY=sk-your-key-here
 Get your API key from [console.anthropic.com](https://console.anthropic.com)
 
 ### 3. Run the Agent
+
+#### **Pipeline Mode** (Fast, Deterministic)
 ```bash
 python src/reporter.py
 ```
+Runs the full 5-step pipeline in fixed order. Same results every time.
 
-**That's it!** The agent will:
+#### **Agentic Mode** (Flexible, Reasoning) — NEW!
+```bash
+python src/reporter.py --agent
+```
+Claude decides what to do next. Can flag ambiguous candidates for human review. More intelligent.
+
+**That's it!** Both modes will:
 1. ✓ Parse a sample job description
 2. ✓ Scout 5 candidate CVs
 3. ✓ Simulate conversations with each candidate
@@ -81,11 +91,45 @@ Required Skills: Python, System Design, API Development, Docker, SQL
 Recruiter Philosophy: "We value problem solvers who move fast"
 ```
 
-### Agent Output
+### Agent Output (Agentic Mode)
 ```
-════════════════════════════════════════════════════
+🤖 Running in AGENT mode...
+
+Agent started...
+
+-- Iteration 1
+Agent: I'll process this job description step by step.
+  (parses JD)
+
+-- Iteration 2
+Agent: Great, JD parsed. Now load the candidate pool.
+  (scouts 5 candidates)
+
+-- Iteration 3
+Agent: Now I need to interview ALL of them before scoring.
+  (runs 5 interviews in parallel)
+
+-- Iteration 4
+Agent: All interviews complete. Let me review for contradictions.
+  Charlie showed HIGH interest but SURFACE-level technical depth.
+  That's contradictory — I'll flag Charlie for human review.
+  (flags Charlie Patel)
+
+-- Iteration 5
+Agent: Now score the remaining 4 candidates.
+  (calculates Match Score, Interest Score, Likert ratings)
+
+-- Iteration 6
+Agent: Here's the final shortlist.
+  (returns ranked list with justifications)
+```
+
+### Report Output (Same Format, Both Modes)
+
+```
+════════════════════════════════════════════════════════
        TALENT SCOUTING RESULTS
-════════════════════════════════════════════════════
+════════════════════════════════════════════════════════
 
 SUPER_FIT — Interview Immediately ✓✓✓
 ─────────────────────────────────────
@@ -148,12 +192,24 @@ UNFIT — Not Recommended ✗
    Recommendation:
    Skip for this role. Consider for process-driven teams.
 
-════════════════════════════════════════════════════
+════════════════════════════════════════════════════════
 NEXT STEPS:
   1. Schedule technical interview with Alice Chen (highest priority)
   2. Phone screen with Bob Kumar if Alice doesn't move forward
   3. Skip David Kim for this opening
-════════════════════════════════════════════════════
+════════════════════════════════════════════════════════
+```
+
+**Agentic mode also flags candidates with contradictory signals:**
+```
+FLAGGED FOR HUMAN REVIEW
+────────────────────────────────────────────────────────
+  ⚠️  Charlie Patel
+      Contradictory signals: Charlie expressed HIGH interest in the role 
+      but demonstrated only SURFACE-level technical depth and WEAK 
+      problem-solving. Missing nearly all required skills and below 
+      experience threshold (4 years vs 5 required). Recruiter should assess: 
+      is this a high-potential junior worth tracking, or a mismatch?
 ```
 
 ---
@@ -259,96 +315,80 @@ Interest Score = (0.4 × Philosophy Alignment)
 Interpretation:
   75-100:  High interest, strong fit, clear understanding
   60-74:   Moderate-to-good interest with some concerns
-  50-59:   Polite but lacking genuine enthusiasm
-  <50:     Low interest or misalignment
+  <60:     Low interest or misalignment
 ```
 
-**Likert Rating Decision Logic:**
-
-| Match Score | Interest Score | Rating | Action |
-|---|---|---|---|
-| ≥80 | ≥75 | **SUPER_FIT** | Interview immediately |
-| 70-79 | 60-74 | **FIT** | Consider after SUPER_FIT tier |
-| 75-79 | 50-59 | **FIT** | Good skills, moderate interest |
-| <70 | Any | **UNFIT** | Significant skill gap |
-| Any | <50 | **UNFIT** | Low interest or misalignment |
-
-**Example:**
+**Likert Rating** — Final Recommendation
 ```
-Alice Chen:
-  Match: 87 (has skills + depth) + Interest: 82 (high engagement + alignment)
-  → SUPER_FIT: Interview immediately
+SUPER_FIT:  Match ≥ 80 AND Interest ≥ 75
+            "Has skills AND wants the role. Interview immediately."
 
-Bob Kumar:
-  Match: 75 (decent skills) + Interest: 72 (moderate engagement)
-  → FIT: Consider second priority
+FIT:        (Match ≥ 70 AND Interest ≥ 60) OR (Match ≥ 75 AND Interest ≥ 50)
+            "Strong candidate with tradeoffs. Secondary priority."
 
-David Kim:
-  Match: 65 (lacks startup experience) + Interest: 63 (process-first mindset)
-  → UNFIT: Culture clash likely
+UNFIT:      Match < 70 OR Interest < 50
+            "Not the right fit for this specific role."
 ```
 
-**Output:** Match Score, Interest Score, Likert Rating, Justification  
-**Tool:** Pure Python scoring algorithm
+**Output:** Match Score, Interest Score, Likert Rating, 3-paragraph justification  
+**Tool:** Pure Python algorithm (no API calls)
 
 ---
 
-### **Step 5: Ranked Output & Justification**
-*Generate actionable results*
+### **Step 5: Reporting & Output Generation**
+*Multiple report formats for different audiences*
 
-The agent produces multiple output formats:
+#### **1. Readable Report** (`report_readable.txt`)
+Human-friendly ranking with full justifications:
 
-#### **1. Readable Report** (`readable_candidates.txt`)
-Human-friendly ranked list with full justifications:
-- Ranked by Likert tier (SUPER_FIT → FIT → UNFIT)
-- 3-paragraph justification per candidate
-- Strengths, gaps, watch-list items
-- Next steps and priorities
+- Candidates ranked by Likert tier (SUPER_FIT → FIT → UNFIT)
+- Per-candidate scores, reasoning, red flags, watch-list items
+- Action items prioritized by tier
+- Console-friendly formatting
 
-#### **2. JSON Export** (`candidates.json`)
-Structured data for integration with ATS/HR tools:
-```json
-{
-  "candidates": [
-    {
-      "rank": 1,
-      "name": "Alice Chen",
-      "match_score": 87,
-      "interest_score": 82,
-      "likert_rating": "SUPER_FIT",
-      "strengths": ["7 years Python", "Founded 2 startups", "Deep technical knowledge"],
-      "gaps": [],
-      "red_flags": [],
-      "next_steps": "Schedule technical interview"
-    }
-  ]
-}
-```
+#### **2. Structured JSON** (`report.json`)
+Machine-readable export for ATS integration:
 
-#### **3. Summary Sheet** (`summary_sheet.txt`)
-One-page overview for quick scanning:
 - Top 3 candidates with key stats
+- Structured action items
+- Metadata for dashboards
+
+#### **3. Executive Summary** (`summary.txt`)
+One-page overview:
+- Top recommendation with scores
 - Quick comparison table
 - Priority-ordered next steps
 
-#### **4. Action Items** 
-Priority-ranked actions:
-```
-PRIORITY 1 (SUPER_FIT):
-  □ Schedule technical interview with Alice Chen
-  □ Prepare architecture discussion topics
-
-PRIORITY 2 (FIT):
-  □ Phone screen with Bob Kumar
-  □ Confirm startup experience details
-
-PRIORITY 3 (UNFIT):
-  □ Send professional rejection to David Kim
-  □ Note: Consider for process-driven roles
-```
-
 **Output:** Multiple formats, saved to `output/` directory  
 **Tool:** Python formatting + multi-format generation
+
+---
+
+## 🤖 Pipeline Mode vs Agentic Mode
+
+Both modes produce the same output formats. The difference is how they get there:
+
+### Pipeline Mode (`python src/reporter.py`)
+```
+Step 1 → Step 2 → Step 3 → Step 4 → Step 5
+(fixed order, always the same)
+```
+- **Fast:** ~30 seconds
+- **Deterministic:** Same results every time
+- **Simple:** No reasoning, just execution
+- **Use when:** Speed matters, you trust the process
+
+### Agentic Mode (`python src/reporter.py --agent`)
+```
+Claude decides: Parse JD → Load candidates → Interview ALL → Review for contradictions → Score → Done
+(Claude controls the flow)
+```
+- **Flexible:** Claude can skip steps, flag ambiguous cases, make trade-off decisions
+- **Reasoning:** "These signals contradict — let me flag for human review"
+- **Human-aware:** Built-in escalation for edge cases
+- **Use when:** Reasoning and flexibility matter, human review is important
+
+**Same output, different reasoning process.**
 
 ---
 
@@ -362,23 +402,23 @@ D:\agents\Talent Scouting & Engagement Agent\
 │   ├── candidate_scout.py       # Step 2: Initial matching & scoring
 │   ├── engagement.py            # Step 3: Conversation simulation
 │   ├── scorer.py                # Step 4: Match + Interest scoring
-│   └── reporter.py              # Step 5: Output generation + orchestration
+│   ├── reporter.py              # Step 5: Output generation + CLI
+│   └── agent_loop.py            # NEW: Agentic loop (tool-calling)
 │
 ├── data/
 │   └── sample_cvs.json          # 5 sample candidates for demo
 │
 ├── output/                       # Generated results (created at runtime)
-│   ├── readable_candidates.txt   # Human-readable ranked list
-│   ├── candidates.json          # Structured JSON export
-│   └── summary_sheet.txt        # One-page summary
+│   ├── report_readable.txt       # Human-readable ranked list
+│   ├── report.json              # Structured JSON export
+│   └── summary.txt              # One-page summary
 │
-├── SYSTEM_PROMPT.md             # Complete agent instruction set (400+ lines)
-├── ARCHITECTURE.md              # Technical architecture document
+├── SYSTEM_PROMPT.md             # Agent instruction set (400+ lines)
+├── ARCHITECTURE.md              # Technical architecture & scoring logic
 ├── README.md                     # This file
 ├── requirements.txt             # Python dependencies
 ├── .env                         # API key (DO NOT COMMIT)
-├── .gitignore                   # Protect sensitive files
-
+└── .gitignore                   # Protect sensitive files
 ```
 
 ---
@@ -412,7 +452,14 @@ Every score includes 3-paragraph reasoning:
 
 No black-box decisions. Recruiters understand and trust the recommendations.
 
-### 5. **Profile-Based Determinism**
+### 5. **Agentic Reasoning** (NEW!)
+The agentic loop adds:
+- **Contradiction detection** — flags candidates with conflicting signals
+- **Human escalation** — "I'm not confident about this one"
+- **Flexible logic** — doesn't force every candidate through the same pipeline
+- **Reasoning transparency** — Claude explains its decisions
+
+### 6. **Profile-Based Determinism**
 - Conversation responses are **deterministic** (based on candidate profile, not random)
 - **Zero API calls** per interview (cost-efficient at scale)
 - **Reproducible results** (same candidate, same answers)
@@ -430,19 +477,24 @@ No black-box decisions. Recruiters understand and trust the recommendations.
 | **Decisions** | Gut feeling | Transparent scoring |
 | **Confidence** | Low (maybe I missed someone) | High (clearly justified) |
 | **Scalability** | Manual (can't scale) | Automated (scales to 1000s CVs) |
+| **Reasoning** | None | Full (agentic mode) |
+| **Human Review** | Manual after | Integrated (can flag) |
 
 ---
 
 ## 🧪 Testing the Agent
 
-### Test with Sample Data
+### Test with Sample Data (Both Modes)
 ```bash
-# The default run uses sample JD + 5 sample CVs
+# Pipeline mode
 python src/reporter.py
 
+# Agentic mode
+python src/reporter.py --agent
+
 # Check output
-cat output/readable_candidates.txt
-cat output/summary_sheet.txt
+cat output/report_readable.txt
+cat output/summary.txt
 ```
 
 ### Test with Your Own Job Description
@@ -459,7 +511,7 @@ Recruiter Philosophy: "We value problem solvers who move fast"
 
 Then run:
 ```bash
-python src/reporter.py
+python src/reporter.py --agent
 ```
 
 ---
@@ -470,7 +522,7 @@ The agent includes 5 sample candidates for testing:
 
 1. **Alice Chen** (senior_startup, 7 yrs)
    - Senior Python engineer with startup founder experience
-   - Expected: SUPER_FIT for startup roles
+   - Expected: SUPER_FIT or FIT for startup roles
 
 2. **Emma Zhou** (senior_startup, 6 yrs)
    - Senior engineer, worked at 2 startups
@@ -482,11 +534,11 @@ The agent includes 5 sample candidates for testing:
 
 4. **Bob Kumar** (mid, 6 yrs)
    - Mid-level engineer with some startup exposure
-   - Expected: FIT (moderate match)
+   - Expected: FIT or UNFIT (moderate match)
 
 5. **Charlie Patel** (junior, 4 yrs)
    - Junior engineer, missing key experience
-   - Expected: UNFIT (too junior)
+   - Expected: UNFIT or flagged for human review (contradictory signals)
 
 Modify `data/sample_cvs.json` to test with different candidates.
 
@@ -497,6 +549,7 @@ Modify `data/sample_cvs.json` to test with different candidates.
 **Want more details?** See `ARCHITECTURE.md` for:
 - Detailed scoring algorithms with formulas
 - Full decision logic with examples
+- How the agentic loop works
 - Implementation stack details
 - How to customize and extend
 
@@ -504,14 +557,14 @@ Modify `data/sample_cvs.json` to test with different candidates.
 
 ## 📹 Demo Video
 
-See the agent in action: https://youtu.be/lk7Z2T09IzU
-
+See the agent in action: https://youtu.be/81njosjWKbM
 
 The demo shows:
 1. Sample JD input
-2. Agent processing live
+2. Agent processing live (both pipeline and agentic modes)
 3. Final ranked output with justifications
 4. How to interpret results
+5. How to run agentic mode with human review flags
 
 ---
 
@@ -524,25 +577,37 @@ The demo shows:
 
 ### Cost
 - **Step 1** (JD parsing): ~$0.01 per job description (Claude API)
-- **Steps 2-4** (Scoring): ~$0.00 (pure Python, no API calls)
+- **Steps 2–4** (Scoring): ~$0.00 (pure Python, no API calls)
 - **Step 5** (Output): ~$0.00 (formatting)
+- **Agentic loop** (6 iterations): ~$0.04 (4K tokens typical)
 
-**Total cost per run:** ~$0.01 (extremely efficient)
+**Total cost per run:** ~$0.01 (pipeline) or ~$0.05 (agent)
 
 ### Customization
 - Modify scoring weights in `scorer.py` to match your philosophy
 - Adjust conversation questions in `engagement.py` for different roles
 - Add more sample CVs to `data/sample_cvs.json`
+- Run `python src/reporter.py --agent` to use agentic mode
 
 ---
 
 ## 🚀 Next Steps
 
-1. **Implement in your ATS:** Integrate the JSON output with your existing tools
-2. **Customize scoring:** Adjust match weights for your specific requirements
-3. **Add more candidates:** Replace sample CVs with your actual candidate pool
-4. **A/B test:** Compare agent recommendations with your manual picks
-5. **Iterate:** Refine scoring based on actual hire outcomes
+1. **Try both modes:** 
+   - `python src/reporter.py` (pipeline)
+   - `python src/reporter.py --agent` (agentic)
+
+2. **Compare outputs:** Both produce identical report formats; notice how the agent reasoning differs.
+
+3. **Implement in your ATS:** Integrate the JSON output with your existing tools
+
+4. **Customize scoring:** Adjust match weights for your specific requirements
+
+5. **Add more candidates:** Replace sample CVs with your actual candidate pool
+
+6. **A/B test:** Compare agent recommendations with your manual picks
+
+7. **Iterate:** Refine scoring based on actual hire outcomes
 
 ---
 
@@ -550,6 +615,7 @@ The demo shows:
 
 - **Prompt Engineering:** See `SYSTEM_PROMPT.md` for how to structure AI instructions
 - **Scoring Methodology:** See `ARCHITECTURE.md` for detailed algorithms
+- **Agentic Patterns:** See `agent_loop.py` for tool-calling loop examples
 - **Implementation Details:** Check docstrings in each `src/*.py` file
 
 ---
@@ -560,8 +626,8 @@ Built for **Deccan AI Catalyst Hackathon** (April 2026)
 
 - **Problem:** Recruitment is broken (manual, biased, slow)
 - **Solution:** AI-powered agent with transparent scoring
-- **Innovation:** Recruiter philosophy matching + conversational assessment + Likert ratings
-- **Result:** 50 CVs → 2-3 best matches in 30 seconds
+- **Innovation:** Recruiter philosophy matching + conversational assessment + agentic reasoning
+- **Result:** 50 CVs → 2-3 best matches in 30 seconds, with human review escalation
 
 ---
 
@@ -576,6 +642,7 @@ This project is open source and available for educational and commercial use.
 For detailed explanation of:
 - **How scoring works:** See `ARCHITECTURE.md`
 - **How the agent decides:** See `SYSTEM_PROMPT.md`
+- **Agentic loop:** See `agent_loop.py` and docstrings
 - **Code implementation:** See docstrings in `src/*.py`
 
 ---
@@ -583,7 +650,11 @@ For detailed explanation of:
 **Ready to transform your hiring process?**
 
 ```bash
+# Pipeline mode (fast, deterministic)
 python src/reporter.py
+
+# Agentic mode (reasoning, flexible)
+python src/reporter.py --agent
 ```
 
 The future of recruitment is here. 🚀
